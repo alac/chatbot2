@@ -1,6 +1,6 @@
 console.log("Service worker is active - should enable PWA functionality");
 
-const cacheName = 'chtbt2-ad2ced75'; // Updated hash to force the new SW to install
+const cacheName = 'chtbt2-54540163'; // Updated hash to force the new SW to install
 
 // Files to cache for offline use
 const filesToCache = [
@@ -13,6 +13,8 @@ const filesToCache = [
     './js/api/LocalRewriterEngine.js',
     './js/api/OpenAIClient.js',
     './js/data/names.js',
+    './js/op4na/engine.js',
+    './js/op4na/model.js',
     './js/op4na/op3na.mjs',
     './js/paperdoll/INTEGRATION.md',
     './js/paperdoll/src/body.js',
