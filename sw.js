@@ -1,6 +1,6 @@
 console.log("Service worker is active - should enable PWA functionality");
 
-const cacheName = 'chtbt2-54540163'; // Updated hash to force the new SW to install
+const cacheName = 'chtbt2-b1f84e42'; // Updated hash to force the new SW to install
 
 // Files to cache for offline use
 const filesToCache = [
