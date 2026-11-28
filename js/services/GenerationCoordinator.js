@@ -6,6 +6,8 @@ import { TextRenderer } from '../ui/TextRenderer.js';
 export class GenerationCoordinator {
     constructor(app) {
         this.app = app;
+        this._isPreparing = false;
+        this._abortedPreparing = false;
     }
 
     handleRetry() {
@@ -20,11 +22,14 @@ export class GenerationCoordinator {
     }
 
     handleAbort() {
+        if (this._isPreparing) {
+            this._abortedPreparing = true;
+        }
         if (this.app.activeBatch) this.app.activeBatch.cancelAll();
     }
 
     async handleSend(isRetry = false, targetIndex = null) {
-        if (this.app.activeBatch) return;
+        if (this.app.activeBatch || this._isPreparing) return;
 
         const text = this.app.input.value.trim();
         if (!isRetry) {
@@ -49,8 +54,30 @@ export class GenerationCoordinator {
         if (targetIndex !== null) {
             tempMsg = this.app.state.history.pop();
         }
+
+        let dynamicStyleTag = '';
+        if (settings.dynamicStyleEnabled && this.app.dynamicStyleManager) {
+            this._isPreparing = true;
+            this._abortedPreparing = false;
+            try {
+                const dsRes = await this.app.dynamicStyleManager.runPrediction();
+                if (dsRes && dsRes.tagString) {
+                    dynamicStyleTag = dsRes.tagString;
+                }
+            } finally {
+                this._isPreparing = false;
+            }
+            if (this._abortedPreparing) {
+                if (tempMsg) this.app.state.history.push(tempMsg);
+                document.getElementById('btn-abort').classList.add('hidden');
+                document.getElementById('btn-send').classList.remove('hidden');
+                document.getElementById('btn-retry').classList.remove('hidden');
+                this.app.requestTracker.endTask();
+                return;
+            }
+        }
         
-        const payloadObj = this.app.state.buildPromptPayload();
+        const payloadObj = this.app.state.buildPromptPayload(false, "", dynamicStyleTag);
         
         if (tempMsg) {
             this.app.state.history.push(tempMsg);
@@ -204,7 +231,7 @@ export class GenerationCoordinator {
     }
 
     async generateAdditionalDrafts(msgIndex, modelList) {
-        if (this.app.activeBatch) return;
+        if (this.app.activeBatch || this._isPreparing) return;
 
         document.getElementById('btn-send').classList.add('hidden');
         document.getElementById('btn-retry').classList.add('hidden');
@@ -212,9 +239,32 @@ export class GenerationCoordinator {
         this.app.requestTracker.startTask();
 
         const popped = this.app.state.history.splice(msgIndex + 1);
-        const targetMsg = this.app.state.history.pop(); 
+        const targetMsg = this.app.state.history.pop();
+
+        let dynamicStyleTag = '';
+        if (settings.dynamicStyleEnabled && this.app.dynamicStyleManager) {
+            this._isPreparing = true;
+            this._abortedPreparing = false;
+            try {
+                const dsRes = await this.app.dynamicStyleManager.runPrediction();
+                if (dsRes && dsRes.tagString) {
+                    dynamicStyleTag = dsRes.tagString;
+                }
+            } finally {
+                this._isPreparing = false;
+            }
+            if (this._abortedPreparing) {
+                this.app.state.history.push(targetMsg);
+                this.app.state.history.push(...popped);
+                document.getElementById('btn-abort').classList.add('hidden');
+                document.getElementById('btn-send').classList.remove('hidden');
+                document.getElementById('btn-retry').classList.remove('hidden');
+                this.app.requestTracker.endTask();
+                return;
+            }
+        }
         
-        const payloadObj = this.app.state.buildPromptPayload();
+        const payloadObj = this.app.state.buildPromptPayload(false, "", dynamicStyleTag);
         
         this.app.state.history.push(targetMsg);
         this.app.state.history.push(...popped);

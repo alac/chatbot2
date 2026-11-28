@@ -458,17 +458,23 @@ export class StoryState {
         }
     }
 
-    _calculateContextInclusion(isSummarizing = false, summarizePromptText = "") {
+    _calculateContextInclusion(isSummarizing = false, summarizePromptText = "", ephemeralAnoteSuffix = "") {
         const charsRatio = parseFloat(settings.charsPerToken) || 4.0;
         
         let sysAnoteString = "";
         if (!this.disableMemory) {
             sysAnoteString += this.systemPrompt.trim();
         }
+
+        let combinedAnote = this.anoteContent.trim();
+        const suffix = (ephemeralAnoteSuffix || '').trim();
+        if (suffix) {
+            combinedAnote = combinedAnote ? `${combinedAnote}\n${suffix}` : suffix;
+        }
         
-        if (!this.disableMemory && !isSummarizing && this.anoteUnit === "message" && this.anoteContent.trim()) {
+        if (!this.disableMemory && !isSummarizing && this.anoteUnit === "message" && combinedAnote) {
             if (sysAnoteString) sysAnoteString += "\n";
-            sysAnoteString += this.anoteTemplate.replace('<|>', this.anoteContent.trim());
+            sysAnoteString += this.anoteTemplate.replace('<|>', combinedAnote);
         }
 
         let sumLength = 0;
@@ -529,9 +535,9 @@ export class StoryState {
         this.contextBoundaryIndex = boundaryIndex;
     }
 
-    buildPromptPayload(isSummarizing = false, summarizePromptText = "") {
+    buildPromptPayload(isSummarizing = false, summarizePromptText = "", ephemeralAnoteSuffix = "") {
         // 1. Get the included messages using the shared logic
-        const { includedHistoryMsgs, includedIndices } = this._calculateContextInclusion(isSummarizing, summarizePromptText);
+        const { includedHistoryMsgs, includedIndices } = this._calculateContextInclusion(isSummarizing, summarizePromptText, ephemeralAnoteSuffix);
         const messages = [];
 
         // 2. Prepend System Prompt & Summary
@@ -558,7 +564,11 @@ export class StoryState {
 
         // 4. Inject Author's Note
         if (!this.disableMemory && !isSummarizing) {
-            const anote = this.anoteContent.trim();
+            let anote = this.anoteContent.trim();
+            const suffix = (ephemeralAnoteSuffix || '').trim();
+            if (suffix) {
+                anote = anote ? `${anote}\n${suffix}` : suffix;
+            }
             if (anote !== "") {
                 const formattedAnote = this.anoteTemplate.replace('<|>', anote);
                 const depth = parseInt(this.anoteDepth, 10);

@@ -174,132 +174,11 @@ function getFixedTables() {
     return { lit: fixedLit, dist: fixedDist };
 }
 
-function inflateZlib(src) {
-    if (src.length < 6) throw new Error("Truncated zlib stream");
-    if ((src[0] & 15) !== 8 || ((src[0] << 8) | src[1]) % 31 !== 0) {
-        throw new Error("Invalid zlib header");
-    }
-    const data = src.subarray(2);
-    let pos = 0;
-    let bitBuf = 0;
-    let bitCnt = 0;
-
-    const readBits = (n) => {
-        while (bitCnt < n) {
-            if (pos >= data.length) throw new Error("Unexpected EOF");
-            bitBuf |= data[pos++] << bitCnt;
-            bitCnt += 8;
-        }
-        const v = bitBuf & ((1 << n) - 1);
-        bitBuf >>>= n;
-        bitCnt -= n;
-        return v;
-    };
-
-    const readSym = (tbl) => {
-        const mb = tbl.maxBits;
-        while (bitCnt < mb && pos < data.length) {
-            bitBuf |= data[pos++] << bitCnt;
-            bitCnt += 8;
-        }
-        const e = tbl.lut[bitBuf & ((1 << mb) - 1)];
-        const len = e >>> 9;
-        if (len === 0 || bitCnt < len) throw new Error("Invalid Huffman code");
-        bitBuf >>>= len;
-        bitCnt -= len;
-        return e & 511;
-    };
-
-    let out = new Uint8Array(Math.max(65536, Math.min(3 << 20, 2 * src.length)));
-    let outLen = 0;
-    const ensure = (need) => {
-        if (outLen + need <= out.length) return;
-        let cap = out.length * 2;
-        while (cap < outLen + need) cap *= 2;
-        const next = new Uint8Array(cap);
-        next.set(out.subarray(0, outLen));
-        out = next;
-    };
-
-    let bfinal = 0;
-    do {
-        bfinal = readBits(1);
-        const btype = readBits(2);
-        if (btype === 0) {
-            pos -= bitCnt >> 3;
-            bitBuf = 0;
-            bitCnt = 0;
-            const len = data[pos] | (data[pos + 1] << 8);
-            const nlen = data[pos + 2] | (data[pos + 3] << 8);
-            if ((len ^ 65535) !== nlen) throw new Error("Invalid stored block");
-            pos += 4;
-            ensure(len);
-            out.set(data.subarray(pos, pos + len), outLen);
-            outLen += len;
-            pos += len;
-        } else {
-            let litTbl;
-            let distTbl;
-            if (btype === 1) {
-                ({ lit: litTbl, dist: distTbl } = getFixedTables());
-            } else if (btype === 2) {
-                const hlit = readBits(5) + 257;
-                const hdist = readBits(5) + 1;
-                const hclen = readBits(4) + 4;
-                const order = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
-                const cl = new Array(19).fill(0);
-                for (let i = 0; i < hclen; i++) cl[order[i]] = readBits(3);
-                const clTbl = buildHuffLut(cl);
-                const lens = [];
-                while (lens.length < hlit + hdist) {
-                    const s = readSym(clTbl);
-                    if (s < 16) lens.push(s);
-                    else if (s === 16) {
-                        const prev = lens[lens.length - 1];
-                        const rep = 3 + readBits(2);
-                        for (let k = 0; k < rep; k++) lens.push(prev);
-                    } else if (s === 17) {
-                        const rep = 3 + readBits(3);
-                        for (let k = 0; k < rep; k++) lens.push(0);
-                    } else {
-                        const rep = 11 + readBits(7);
-                        for (let k = 0; k < rep; k++) lens.push(0);
-                    }
-                }
-                litTbl = buildHuffLut(lens.slice(0, hlit));
-                distTbl = buildHuffLut(lens.slice(hlit));
-            } else {
-                throw new Error("Invalid deflate block type");
-            }
-
-            while (true) {
-                const sym = readSym(litTbl);
-                if (sym < 256) {
-                    ensure(1);
-                    out[outLen++] = sym;
-                } else if (sym === 256) {
-                    break;
-                } else {
-                    const li = sym - 257;
-                    const matchLen = LEN_BASE[li] + (LEN_EXTRA[li] > 0 ? readBits(LEN_EXTRA[li]) : 0);
-                    const di = readSym(distTbl);
-                    const dist = DIST_BASE[di] + (DIST_EXTRA[di] > 0 ? readBits(DIST_EXTRA[di]) : 0);
-                    ensure(matchLen);
-                    let srcIdx = outLen - dist;
-                    for (let k = 0; k < matchLen; k++) out[outLen++] = out[srcIdx++];
-                }
-            }
-        }
-    } while (!bfinal);
-
-    return out.subarray(0, outLen);
-}
-
 function decodeUtf8(bytes, start, end) {
     return new TextDecoder("utf-8").decode(bytes.subarray(start, end));
 }
 
-export function decodeModelBytes(str) {
+export async function decodeModelBytes(str) {
     let isL85 = false;
     let allL85 = true;
     const scanEnd = str.indexOf("|") > 0 ? str.indexOf("|") : str.length;
@@ -340,7 +219,14 @@ export function decodeModelBytes(str) {
     if (magic === "NLI1" || magic === NLS2_MAGIC || magic === NLS3_MAGIC || magic === NLS4_MAGIC) {
         return buf;
     }
-    return inflateZlib(buf);
+
+    // Use browser's native C++ decompressor
+    const ds = new DecompressionStream('deflate');
+    const writer = ds.writable.getWriter();
+    writer.write(buf);
+    writer.close();
+    const arrayBuf = await new Response(ds.readable).arrayBuffer();
+    return new Uint8Array(arrayBuf);
 }
 
 // ============================================================================
@@ -397,9 +283,9 @@ function parseNLS4(t, skipSampler) {
     const dKv = dv.getUint8(31);
     const nRare = dv.getUint16(32, true);
     const dRare = dv.getUint16(34, true);
-    const hid = dv.getUint16(36, true);
-    const cRank = dv.getUint16(38, true);
-    const nSeqVocab = dv.getUint16(40, true);
+    const nSeqVocab = dv.getUint16(36, true);
+    const hid = dv.getUint16(38, true);
+    const cRank = dv.getUint16(40, true);
     const seqLen = dv.getUint16(42, true);
     const basis = 1 + ((flags0 >> 3) & 7);
     const flash = (flags0 & 1) !== 0;
@@ -427,7 +313,8 @@ function parseNLS4(t, skipSampler) {
     const read2BitMat = (rows, cols) => {
         const lut = readF32Arr(4);
         const rowSteps = readF16Arr(rows);
-        const bytesLen = rows * (cols >> 2);
+        const stride = (cols + 3) >> 2;
+        const bytesLen = rows * stride;
         const packed = t.slice(ptr, ptr + bytesLen);
         ptr += bytesLen;
         const byteLut = new Float32Array(1024);
@@ -438,7 +325,7 @@ function parseNLS4(t, skipSampler) {
             byteLut[o + 2] = lut[(b >> 4) & 3];
             byteLut[o + 3] = lut[(b >> 6) & 3];
         }
-        return { rows, cols, rowSteps, packed, byteLut };
+        return { rows, cols, stride, rowSteps, packed, byteLut };
     };
     const read4BitMat = (rows, cols) => {
         const lut = readF32Arr(16);
@@ -487,9 +374,11 @@ function parseNLS4(t, skipSampler) {
 
     const posU = [];
     const posV = [];
-    for (let i = 1; i < basis; i += 1) {
-        posU.push(read4BitMat(posRank, dim));
-        posV.push(read4BitMat(posRank, dim));
+    if (posRank > 0) {
+        for (let i = 1; i < basis; i += 1) {
+            posU.push(read4BitMat(posRank, dim));
+            posV.push(read4BitMat(posRank, dim));
+        }
     }
 
     const styloProj = readI8Mat(dim, 16);
@@ -1612,7 +1501,7 @@ function layerNormOff(x, xOff, w, b, out, oOff, n) {
 function accum2Bit(out, mat, row, scale) {
     const s = scale * mat.rowSteps[row];
     if (s === 0) return;
-    const chunks = mat.cols >> 2;
+    const chunks = mat.stride ?? (mat.cols >> 2);
     const packed = mat.packed;
     const lut = mat.byteLut;
     let p = row * chunks;

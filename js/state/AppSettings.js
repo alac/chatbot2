@@ -100,6 +100,13 @@ export class AppSettings {
         this.paperdollSidebarWidth = 320;
         this.paperdollFinish = 1;
 
+        // Dynamic Style (Op3na) Settings
+        this.dynamicStyleEnabled = false;
+        this.dynamicStyleTagFormat = 'both';
+        this.dynamicStyleContextTokens = 1000;
+        this.dynamicStyleFluid = false;
+        this.dynamicStyleUnique = false;
+
         // GitHub Sync State
         this.githubPAT = '';
         this.encryptionKey = '';
@@ -164,6 +171,12 @@ export class AppSettings {
             if (!this.paperdollContextTurns) this.paperdollContextTurns = 4;
             if (!this.paperdollSidebarWidth) this.paperdollSidebarWidth = 320;
             if (this.paperdollFinish === undefined) this.paperdollFinish = 1;
+
+            if (this.dynamicStyleEnabled === undefined) this.dynamicStyleEnabled = false;
+            if (!this.dynamicStyleTagFormat) this.dynamicStyleTagFormat = 'both';
+            if (this.dynamicStyleContextTokens === undefined) this.dynamicStyleContextTokens = 1000;
+            if (this.dynamicStyleFluid === undefined) this.dynamicStyleFluid = false;
+            if (this.dynamicStyleUnique === undefined) this.dynamicStyleUnique = false;
 
             if (!this.gistMapping) this.gistMapping = {};
             

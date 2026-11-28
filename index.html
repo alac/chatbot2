@@ -10,6 +10,13 @@
     <link rel="manifest" href="manifest.json">
     <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+    <script type="importmap">
+    {
+        "imports": {
+            "@huggingface/transformers": "https://cdn.jsdelivr.net/npm/@huggingface/transformers/+esm"
+        }
+    }
+    </script>
 </head>
 <body>
     <header id="top-nav">
@@ -156,6 +163,7 @@
                     <option value="tab-tool-editlog">9. Edit Log</option>
                     <option value="tab-tool-rewriter">10. Local Rewriter</option>
                     <option value="tab-tool-timeline">11. Timeline Generator</option>
+                    <option value="tab-tool-dynamic-style">12. Dynamic Style</option>
                 </select>
                 <button id="btn-close-tools" class="close-btn">&times;</button>
             </div>
@@ -385,6 +393,58 @@
 
                     <hr>
                     <button id="btn-tg-generate" class="primary" style="padding: 12px; font-size: 1.1em;">Generate Timeline</button>
+                </div>
+
+                <div id="tab-tool-dynamic-style" class="tab-pane" style="flex:1;">
+                    <p style="font-size: 0.85em; color: var(--text-muted); margin-bottom: 4px;">
+                        Automatically predict narrative style tags from recent Assistant prose and inject them ephemerally at the end of Author's Note.
+                    </p>
+
+                    <div id="tool-ds-error" class="ds-error-banner hidden"></div>
+
+                    <div class="setting-row">
+                        <span class="label-text">Enable Dynamic Style</span>
+                        <input type="checkbox" id="tool-ds-enable">
+                    </div>
+
+                    <div class="setting-row">
+                        <span class="label-text">Tag Format</span>
+                        <select id="tool-ds-format" style="width: 180px;">
+                            <option value="both">Scene + Inject</option>
+                            <option value="inject">Inject Only</option>
+                            <option value="scene">Scene Only</option>
+                        </select>
+                    </div>
+
+                    <div class="setting-row">
+                        <span class="label-text">Context Budget (Est. Tokens)</span>
+                        <input type="number" id="tool-ds-tokens" min="64" max="32000" step="100" value="1000" style="width: 100px;">
+                    </div>
+
+                    <div class="setting-row">
+                        <span class="label-text" title="Increases variety and narrative flow across turns">Fluid Steering</span>
+                        <input type="checkbox" id="tool-ds-fluid">
+                    </div>
+
+                    <div class="setting-row">
+                        <span class="label-text" title="Penalizes common tropes to encourage rarer tags">Unique Steering</span>
+                        <input type="checkbox" id="tool-ds-unique">
+                    </div>
+
+                    <div style="display:flex; gap:8px; margin-top:4px;">
+                        <button id="btn-tool-ds-test" class="primary" style="flex:1;">Test Current Context</button>
+                        <button id="btn-tool-ds-clear-log" class="secondary">Clear Log</button>
+                    </div>
+
+                    <div id="tool-ds-test-result" class="ds-test-box hidden"></div>
+
+                    <hr style="margin: 4px 0;">
+
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                        <span class="label-text">Recent Inference Log</span>
+                        <span id="tool-ds-log-count" style="font-size:0.8em; color:var(--text-muted);">0 entries</span>
+                    </div>
+                    <div id="tool-ds-log" class="ds-log-list"></div>
                 </div>
 
             </div>

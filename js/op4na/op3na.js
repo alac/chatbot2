@@ -1,7 +1,7 @@
 // op3na.mjs - Standalone Op3na DSP Policy Engine (Interface & Wrapper)
 
-import { AutoTokenizer } from "@huggingface/transformers";
-import { OP3NA_MODEL_BYTES } from "./model.js";
+import { PreTrainedTokenizer  } from "@huggingface/transformers";
+import { OP3NA_MODEL_BYTES } from "../op4na/model.js?v=5";
 import {
     FEAT_BUF_LEN,
     decodeModelBytes,
@@ -11,7 +11,7 @@ import {
     extractFeatures,
     inferPolicy,
     injectStyleTags,
-} from "./engine.js";
+} from "../op4na/engine.js?v=5";
 
 // Lazy-load tokenizers once to avoid top-level await lockups in non-ESM environments
 let glmTok = null;
@@ -25,16 +25,19 @@ let kayraTok = null;
  * @returns {Promise<number[]>} Array of Nerdstash-v2 token IDs (0..65535).
  */
 export async function defaultTokenizeBridge(cleanedText) {
-    if (!glmTok) glmTok = await AutoTokenizer.from_pretrained("zai-org/GLM-4.6");
-    if (!kayraTok) kayraTok = await AutoTokenizer.from_pretrained("NovelAI/nerdstash-tokenizer-v2");
+    if (!kayraTok) {
+        const tokenizerUrl = new URL('./nerdstash-v2/tokenizer.json', import.meta.url).href;
+        const resp = await fetch(tokenizerUrl);
+        const tokenizerJson = await resp.json();
+        kayraTok = new PreTrainedTokenizer (tokenizerJson, {});
+    }
 
-    // 1. Take trailing slice (approx last 12k chars) and grab last 512 GLM tokens
-    const glmIds = glmTok.encode(cleanedText.slice(-12000), { add_special_tokens: false });
-    const tail512 = glmIds.slice(-512);
-    const tailText = glmTok.decode(tail512, { skip_special_tokens: false });
-
-    // 2. Re-encode into Nerdstash-v2 for the model's feature table
-    return kayraTok.encode(tailText, { add_special_tokens: false });
+    // Slice roughly the last ~2,500 characters (~500-600 tokens)
+    const recentText = cleanedText.length > 3000 ? cleanedText.slice(-3000) : cleanedText;
+    
+    // Encode directly to Nerdstash-v2 IDs and take the trailing 512 tokens
+    const ids = kayraTok.encode(recentText, { add_special_tokens: false });
+    return ids.length > 512 ? ids.slice(-512) : ids;
 }
 
 // ============================================================================
@@ -103,11 +106,19 @@ export class Op3naPolicy {
      * @param {boolean} [options.skipSampler=false] Set true to skip loading sampler regression weights.
      */
     constructor(modelBytesStr = OP3NA_MODEL_BYTES, options = {}) {
-        if (!modelBytesStr || modelBytesStr === "PASTE_MODEL_BYTES_HERE") {
+        this.modelBytesStr = modelBytesStr;
+        this.options = options;
+        this.model = null;
+        this.buf = null;
+    }
+
+    async init() {
+        if (this.model) return this;
+        if (!this.modelBytesStr || this.modelBytesStr === "PASTE_MODEL_BYTES_HERE") {
             throw new Error("Missing OP3NA_MODEL_BYTES. Ensure model.js contains the model string.");
         }
-        const raw = decodeModelBytes(modelBytesStr);
-        this.model = parseModel(raw, options);
+        const raw = await decodeModelBytes(this.modelBytesStr);
+        this.model = parseModel(raw, this.options);
 
         // Pre-allocated static buffers to avoid GC pressure during inference loops
         this.buf = {
@@ -119,6 +130,7 @@ export class Op3naPolicy {
             state2: new Float32Array(this.model.dim),
             used: new Uint8Array(this.model.nTags + 1),
         };
+        return this;
     }
 
     /**
@@ -152,6 +164,8 @@ export class Op3naPolicy {
      * }
      */
     async predict(storyText, tokenizeBridgeFn = defaultTokenizeBridge, options = {}) {
+        if (!this.model) await this.init();
+        // 1. Clean story formatting (strip existing [ Style: ... ] tags, normalize whitespace/quotes)
         // 1. Clean story formatting (strip existing [ Style: ... ] tags, normalize whitespace/quotes)
         const normalized = normalizeStoryText(storyText);
         const forModel = normalized.includes("\n") ? normalized : `***\n${normalized}`;

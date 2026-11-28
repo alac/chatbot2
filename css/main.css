@@ -1015,3 +1015,77 @@ del { background: var(--diff-del-bg); color: var(--diff-del-txt); text-decoratio
 @media (max-width: 768px) { 
     .floating-nav { top: 60px; right: 10px; } 
 }
+
+/* --- DYNAMIC STYLE (OP3NA) UI --- */
+.ds-error-banner {
+    padding: 8px 12px;
+    background: rgba(239, 68, 68, 0.15);
+    border: 1px solid var(--danger);
+    color: var(--danger);
+    border-radius: 6px;
+    font-size: 0.85em;
+    word-break: break-word;
+}
+.ds-test-box {
+    background: var(--bg-main);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 10px;
+    font-size: 0.85em;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.ds-test-preview {
+    max-height: 120px;
+    overflow-y: auto;
+    padding: 6px;
+    background: rgba(0, 0, 0, 0.15);
+    border-radius: 4px;
+    font-family: monospace;
+    font-size: 0.9em;
+    white-space: pre-wrap;
+    word-break: break-word;
+    color: var(--text-muted);
+}
+.ds-log-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 240px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+.ds-log-item {
+    background: var(--bg-main);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px 10px;
+    font-size: 0.85em;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.ds-log-item.ds-log-error {
+    border-color: var(--danger);
+}
+.ds-log-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--text-muted);
+    font-size: 0.85em;
+}
+.ds-log-tag {
+    font-family: monospace;
+    font-weight: bold;
+    color: var(--accent);
+    word-break: break-word;
+}
+.ds-log-snippet {
+    font-size: 0.85em;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}

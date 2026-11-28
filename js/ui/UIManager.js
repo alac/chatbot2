@@ -35,6 +35,7 @@ import { ImageGenManager } from './ImageGenManager.js';
 import { AvatarManager } from './AvatarManager.js';
 import { NanoGPTUsage } from './NanoGPTUsage.js';
 import { RequestTracker } from './RequestTracker.js';
+import { DynamicStyleManager } from './DynamicStyleManager.js';
 
 export class UIManager {
     constructor() {
@@ -89,6 +90,7 @@ export class UIManager {
         this.timelineGeneratorManager = new TimelineGeneratorManager(this);
         this.directorManager = new DirectorManager(this);
         this.scrollNavigator = new ScrollNavigator(this);
+        this.dynamicStyleManager = new DynamicStyleManager(this);
 
         this.bindEvents();
         this.initApp();

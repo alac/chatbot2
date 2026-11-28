@@ -1,6 +1,6 @@
 console.log("Service worker is active - should enable PWA functionality");
 
-const cacheName = 'chtbt2-966a1e54'; // Updated hash to force the new SW to install
+const cacheName = 'chtbt2-9ea71da4'; // Updated hash to force the new SW to install
 
 // Files to cache for offline use
 const filesToCache = [
@@ -15,7 +15,11 @@ const filesToCache = [
     './js/data/names.js',
     './js/op4na/engine.js',
     './js/op4na/model.js',
-    './js/op4na/op3na.mjs',
+    './js/op4na/op3na.js',
+    './js/op4na/nerdstash-v2/special_tokens_map.json',
+    './js/op4na/nerdstash-v2/tokenizer.json',
+    './js/op4na/nerdstash-v2/tokenizer.model',
+    './js/op4na/nerdstash-v2/tokenizer_config.json',
     './js/paperdoll/INTEGRATION.md',
     './js/paperdoll/src/body.js',
     './js/paperdoll/src/color.js',
@@ -63,6 +67,7 @@ const filesToCache = [
     './js/ui/DirectorManager.js',
     './js/ui/DraftMergeManager.js',
     './js/ui/DraftSwitcher.js',
+    './js/ui/DynamicStyleManager.js',
     './js/ui/EditLogManager.js',
     './js/ui/FavoritesManager.js',
     './js/ui/FlagCollectorManager.js',
