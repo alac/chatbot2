@@ -1,6 +1,14 @@
 // BEGIN FILE: js/ui/TextRenderer.js
 import { settings } from '../state/AppSettings.js';
 
+// Tags that must never pass through as raw HTML regardless of context. They are
+// escaped to visible text instead (DOMPurify would strip them anyway, but
+// escaping keeps them readable and stops ADD_TAGS from re-enabling them).
+const ALWAYS_ESCAPE = new Set([
+    'script', 'iframe', 'object', 'embed', 'link', 'meta', 'base',
+    'form', 'noscript', 'template', 'style',
+]);
+
 export class TextRenderer {
     static TAG_NAME_RE() {
         return /<\/?([a-zA-Z][\w:-]*)[^>]*?>/g;
@@ -33,14 +41,19 @@ export class TextRenderer {
     }
 
     /**
-     * Full render decision. Provenance-based: if this message echoes XML tags
-     * that the nearest preceding user message introduced, those tags render as
-     * real (sanitized) inline HTML while everything else stays markdown.
-     * ctx = { history, index } | null — callers without turn context (Trash)
-     * get the plain settings-renderMarkdown fallback.
+     * Full render decision.
+     *
+     * Inline HTML is ON by default (SillyTavern-style): assistant output may
+     * contain real markup and it renders after sanitization. The previous user
+     * message's tag vocabulary is an ESCAPE HATCH, not a trigger: if the user
+     * wrote "wrap the change in <edit>", those <edit> tags stay escaped as
+     * visible text instead of being interpreted as HTML.
+     *
+     * ctx = { history, index } | null — callers without turn context (e.g. the
+     * trash explorer) simply get no escape hatch.
      */
     static resolveRenderMode(content, draftOverride, ctx = null) {
-        const mode = { useMarkdown: false, inlineTags: new Set() };
+        const mode = { useMarkdown: false, escapeTags: new Set() };
 
         // 1. Manual Ⓜ️ override always wins
         if (draftOverride !== undefined && draftOverride !== null) {
@@ -48,23 +61,14 @@ export class TextRenderer {
             return mode;
         }
 
-        // 2. Provenance check: echo of prior user-message XML
-        if (ctx && settings.renderMarkdown) {
-            const prior = TextRenderer.priorUserTagSet(ctx.history, ctx.index);
-            if (prior.size) {
-                const echoed = [...TextRenderer.collectTagNames(content || '')]
-                    .filter(t => prior.has(t));
-                if (echoed.length) {
-                    mode.useMarkdown = true;
-                    mode.inlineTags = new Set(echoed);
-                    return mode;
-                }
-            }
-        }
-
-        // 3. Fallback: global setting (edit/old/new XML workflows now render
-        //    inline via the same mechanism as any other echoed tag vocabulary)
+        // 2. Inline HTML / markdown is default-on; the global setting gates it.
         mode.useMarkdown = settings.renderMarkdown;
+
+        // 3. Escape hatch: tags the previous user message declared are workflow
+        //    XML, not HTML — they stay as raw text.
+        if (mode.useMarkdown && ctx) {
+            mode.escapeTags = TextRenderer.priorUserTagSet(ctx.history, ctx.index);
+        }
         return mode;
     }
 
@@ -72,13 +76,26 @@ export class TextRenderer {
         return TextRenderer.resolveRenderMode(content, draftOverride, ctx).useMarkdown;
     }
 
+    /**
+     * Tags in `content` that should render as real HTML (i.e. not escaped).
+     * Inline HTML is an assistant-message feature; user/system/aggregation turns
+     * keep their tags visible as text.
+     */
+    static passthroughTags(content, mode, role = 'assistant') {
+        const out = new Set();
+        if (!mode.useMarkdown || role !== 'assistant') return out;
+        for (const tag of TextRenderer.collectTagNames(content || '')) {
+            if (!mode.escapeTags.has(tag) && !ALWAYS_ESCAPE.has(tag)) out.add(tag);
+        }
+        return out;
+    }
+
     static setNodeContent(node, content, draft, isWithinHighlightRange = false, ctx = null) {
         const mode = TextRenderer.resolveRenderMode(content, draft?.markdownOverride, ctx);
         const useMarkdown = mode.useMarkdown;
-        const sanitizeCfg = mode.inlineTags.size
-            ? { ADD_TAGS: [...mode.inlineTags], ADD_ATTR: ['class', 'style'] }
-            : null;
-        
+        const role = ctx?.history?.[ctx.index]?.role || 'assistant';
+        const passthrough = TextRenderer.passthroughTags(content, mode, role);
+
         // 1. Get raw tokens via AST to maintain a 1:1 mapping with Surgical Edit
         const tokens = marked.lexer(content || '');
         let finalHtml = '';
@@ -87,7 +104,8 @@ export class TextRenderer {
             // 2. Global Visual Regexes applied to the token's exact raw text
             let processed = settings.applyRegexes(token.raw, 'visually');
 
-            // 3. Stash raw HTML blocks (used by AI Edits)
+            // 3. Stash raw HTML blocks (used by AI Edits). Sanitized individually
+            //    because each <html> block is self-contained.
             let htmlBlocks = [];
             processed = processed.replace(/<html>([\s\S]*?)<\/html>/gi, (m, inner) => {
                 const clean = window.DOMPurify ? window.DOMPurify.sanitize(inner) : inner;
@@ -95,11 +113,9 @@ export class TextRenderer {
                 return `%%HTML_BLOCK_${idx}_${htmlBlocks.length - 1}%%`;
             });
 
-            // 4. Escape LLM tags like <action>, <thought> so they don't break the DOM —
-            //    except provenance-approved tags (mode.inlineTags), which stay raw
-            //    and get sanitized after parse (step 5½) so attrs like onclick die.
+            // 4. Escape everything that is not a passthrough tag.
             processed = processed.replace(/<(\/?)([a-zA-Z][\w:-]*)([^>]*)>/g, (m, slash, name, attrs) => {
-                return mode.inlineTags.has(name.toLowerCase())
+                return passthrough.has(name.toLowerCase())
                     ? m
                     : '&lt;' + slash + name + attrs + '&gt;';
             });
@@ -112,21 +128,27 @@ export class TextRenderer {
                 blockHtml = processed.replace(/\n/g, '<br>');
             }
 
-            // 5½. Sanitize when raw tags were allowed through (inlineTags path).
-            //     Escaped tags ride through as &lt;…&gt; text; echoed tags become
-            //     real sanitized elements.
-            if (window.DOMPurify && sanitizeCfg) {
-                blockHtml = window.DOMPurify.sanitize(blockHtml, sanitizeCfg);
-            }
-
             // 6. Restore HTML Blocks
             htmlBlocks.forEach((block, i) => {
                 blockHtml = blockHtml.replace(`%%HTML_BLOCK_${idx}_${i}%%`, block);
             });
 
-            // Wrap in AST mapping tracking div
-            finalHtml += `<div class="md-block" data-block-idx="${idx}">${blockHtml}</div>`;
+            // 7. Emit a sentinel, not a wrapper. Markup that spans several AST
+            //    tokens must be parsed as ONE document, otherwise tags left open
+            //    at a block boundary get auto-closed and nesting breaks. The
+            //    per-token .md-block wrappers are created after parsing (see
+            //    splitBlockSentinels), so the 1:1 AST mapping is preserved.
+            finalHtml += `<div data-md-split="${idx}"></div>${blockHtml}`;
         });
+
+        // 8. Sanitize the whole message once so multi-token markup is parsed as a
+        //    single well-formed document and dangerous content is stripped.
+        if (window.DOMPurify && passthrough.size) {
+            finalHtml = window.DOMPurify.sanitize(finalHtml, {
+                ADD_TAGS: [...passthrough],
+                ADD_ATTR: ['class', 'style'],
+            });
+        }
 
         if (useMarkdown) {
             node.classList.add('markdown-body');
@@ -135,13 +157,14 @@ export class TextRenderer {
         }
 
         node.innerHTML = finalHtml;
+        TextRenderer.splitBlockSentinels(node);
 
-        // 7. Apply Slop Highlighting safely on rendered DOM text nodes
+        // 9. Apply Slop Highlighting safely on rendered DOM text nodes
         if (isWithinHighlightRange && settings.highlightEnabled && settings.highlightList.trim()) {
             TextRenderer.applySlopHighlighting(node);
         }
 
-        // 8. Inject Code Block Copy Buttons
+        // 10. Inject Code Block Copy Buttons
         const preElements = node.querySelectorAll('pre');
         preElements.forEach(pre => {
             if (pre.parentElement.classList.contains('code-block-wrapper')) return;
@@ -169,6 +192,34 @@ export class TextRenderer {
             wrapper.appendChild(topBar);
             wrapper.appendChild(pre);
         });
+    }
+
+    /**
+     * Turn `[data-md-split="N"]` sentinels into per-token `.md-block` wrappers.
+     * Runs after the message HTML has been parsed as one document. Nodes are
+     * moved until the next *sibling* sentinel, which keeps nested markup intact
+     * (e.g. an outer <div> whose children arrived in later AST tokens).
+     */
+    static splitBlockSentinels(node) {
+        const sentinels = [...node.querySelectorAll('[data-md-split]')];
+        for (const sentinel of sentinels) {
+            const raw = sentinel.getAttribute('data-md-split');
+            if (!/^\d+$/.test(raw)) { sentinel.remove(); continue; }
+
+            const wrapper = document.createElement('div');
+            wrapper.className = 'md-block';
+            wrapper.dataset.blockIdx = raw;
+            sentinel.parentNode.insertBefore(wrapper, sentinel);
+
+            let next = sentinel.nextSibling;
+            while (next) {
+                if (next.nodeType === 1 && next.hasAttribute('data-md-split')) break;
+                const after = next.nextSibling;
+                wrapper.appendChild(next);
+                next = after;
+            }
+            sentinel.remove();
+        }
     }
 
     static applySlopHighlighting(containerNode) {
