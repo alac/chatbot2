@@ -144,6 +144,41 @@ export class StoryState {
         this.emitChange();
     }
 
+    // --- CONTEXT FLAGS & SUMMARIZATION STATE ---
+
+    setSummary(summaryText) {
+        this.summary = summaryText;
+        this.emitChange();
+    }
+
+    appendSummary(summaryText) {
+        if (!summaryText) return;
+        this.summary = this.summary ? `${this.summary}\n\n${summaryText}` : summaryText;
+        this.emitChange();
+    }
+
+    markTurnsSummarized(indicesArray) {
+        let marked = 0;
+        (indicesArray || []).forEach(idx => {
+            if (this.history[idx]) {
+                this.history[idx].wasSummarized = true;
+                marked++;
+            }
+        });
+        if (marked > 0) this.emitChange();
+        return marked;
+    }
+
+    setMemoryDisabled(isDisabled) {
+        this.disableMemory = !!isDisabled;
+        this.emitChange();
+    }
+
+    setSummaryDisabled(isDisabled) {
+        this.disableSummary = !!isDisabled;
+        this.emitChange();
+    }
+
     getEditLogAsJsonl() {
         return this.editLog.map(entry => JSON.stringify({ slop: entry.old, human: entry.new })).join('\n');
     }

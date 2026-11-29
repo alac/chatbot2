@@ -580,7 +580,7 @@ export class SettingsMenu {
             this.uiManager.state.systemPrompt = newSysPrompt;
         }
         
-        this.uiManager.state.disableMemory = document.getElementById('set-memory-disabled').checked;
+        this.uiManager.state.setMemoryDisabled(document.getElementById('set-memory-disabled').checked);
         
         this.uiManager.state.anoteTemplate = document.getElementById('set-anote-template').value;
         this.uiManager.state.anoteContent = document.getElementById('set-anote-content').value;
@@ -595,13 +595,12 @@ export class SettingsMenu {
             }
         }
 
-        this.uiManager.state.summary = document.getElementById('set-summary-content').value;
-        this.uiManager.state.disableSummary = document.getElementById('set-summary-disabled').checked;
+        this.uiManager.state.setSummary(document.getElementById('set-summary-content').value);
+        this.uiManager.state.setSummaryDisabled(document.getElementById('set-summary-disabled').checked);
         settings.trackSummary = document.getElementById('set-track-summary').checked;
         settings.summarizeModel = document.getElementById('set-summarize-model-txt').value.trim();
 
         settings.save();
-        this.uiManager.autoSave();
         
         this.uiManager.state.buildPromptPayload(); 
         this.uiManager.renderAll();

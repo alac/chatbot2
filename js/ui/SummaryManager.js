@@ -62,14 +62,12 @@ export class SummaryManager {
             document.getElementById('autosum-stream-modal').classList.add('hidden');
         });
         document.getElementById('btn-autosum-replace').addEventListener('click', () => {
-            this.app.state.summary = document.getElementById('autosum-stream-output').value.trim();
+            this.app.state.setSummary(document.getElementById('autosum-stream-output').value.trim());
             this.applySummarizeFlags();
             document.getElementById('autosum-stream-modal').classList.add('hidden');
         });
         document.getElementById('btn-autosum-append').addEventListener('click', () => {
-            const output = document.getElementById('autosum-stream-output').value.trim();
-            if (this.app.state.summary) this.app.state.summary += "\n\n" + output;
-            else this.app.state.summary = output;
+            this.app.state.appendSummary(document.getElementById('autosum-stream-output').value.trim());
             this.applySummarizeFlags();
             document.getElementById('autosum-stream-modal').classList.add('hidden');
         });
@@ -87,14 +85,12 @@ export class SummaryManager {
         document.getElementById('btn-close-autosum-merge').addEventListener('click', () => document.getElementById('autosum-merge-modal').classList.add('hidden'));
         document.getElementById('btn-merge-cancel').addEventListener('click', () => document.getElementById('autosum-merge-modal').classList.add('hidden'));
         document.getElementById('btn-merge-append').addEventListener('click', () => {
-            const output = document.getElementById('autosum-stream-output').value.trim();
-            if (this.app.state.summary) this.app.state.summary += "\n\n" + output;
-            else this.app.state.summary = output;
+            this.app.state.appendSummary(document.getElementById('autosum-stream-output').value.trim());
             this.applySummarizeFlags();
             document.getElementById('autosum-merge-modal').classList.add('hidden');
         });
         document.getElementById('btn-merge-accept').addEventListener('click', () => {
-            this.app.state.summary = document.getElementById('merge-preview-textarea').value.trim();
+            this.app.state.setSummary(document.getElementById('merge-preview-textarea').value.trim());
             this.applySummarizeFlags();
             document.getElementById('autosum-merge-modal').classList.add('hidden');
         });
@@ -192,14 +188,9 @@ export class SummaryManager {
     }
 
     applySummarizeFlags() {
-        this.sumTargetIndices.forEach(idx => {
-            if (this.app.state.history[idx]) {
-                this.app.state.history[idx].wasSummarized = true;
-            }
-        });
+        this.app.state.markTurnsSummarized(this.sumTargetIndices);
         if (window.settingsUI) window.settingsUI.populateUI();
         this.updateSummaryMeter();
-        this.app.autoSave();
     }
 
     openMergeUI(newSummary) {
