@@ -1,4 +1,7 @@
-notes/
+# Private agent notes stay local; reusable tooling is tracked.
+notes/*
+!notes/tools/
+!notes/README_AGENT_TOOLS.md
 chatbot2.llmexport
 # Logs
 logs
@@ -139,3 +142,6 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# Agent tooling artifacts (screenshots, throwaway Chrome profiles)
+notes/tmp/
