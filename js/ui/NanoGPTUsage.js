@@ -5,6 +5,9 @@ export class NanoGPTUsage {
         this.container = document.getElementById('nanogpt-meter');
         this.fill = document.getElementById('nanogpt-meter-fill');
         this.timeFill = document.getElementById('nanogpt-time-fill');
+        // Hover targets for tooltips (the fills only cover part of each bar).
+        this.tokenBar = this.fill ? this.fill.parentElement : null;
+        this.timeBar = this.timeFill ? this.timeFill.parentElement : null;
         this.lastFetchTime = 0;
         this.isFetching = false;
         this.bindEvents();
@@ -112,7 +115,12 @@ export class NanoGPTUsage {
             if (pacingDiff > 5) pacingVerdict = `Burning Fast (+${pacingDiff.toFixed(0)}%)`;
             else if (pacingDiff < -5) pacingVerdict = `Under Quota (${pacingDiff.toFixed(0)}%)`;
 
-            this.container.title = `NanoGPT Pacing: ${pacingVerdict}\nTokens: ${usedStr} / ${totalStr} (${tokenPctStr}%)\nWeek Elapsed: ${timePctStr}%${resetStr}\nClick to refresh`;
+            const tooltip = `NanoGPT Pacing: ${pacingVerdict}\nWeekly tokens: ${usedStr} / ${totalStr} (${tokenPctStr}% used)\nWeek elapsed: ${timePctStr}%${resetStr}\nClick to refresh`;
+            this.container.title = tooltip;
+            if (this.tokenBar) this.tokenBar.title = tooltip;
+            if (this.timeBar) this.timeBar.title = tooltip;
+            if (this.fill) this.fill.title = tooltip;
+            if (this.timeFill) this.timeFill.title = tooltip;
             this.container.classList.remove('hidden');
         } catch (err) {
             this.container.classList.add('hidden');
