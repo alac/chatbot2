@@ -60,6 +60,12 @@ function measure(target) {
     let entries = 0;
     let bytes = 0;
 
+    let rootStat;
+    try { rootStat = fs.lstatSync(target); } catch { return { entries, bytes }; }
+    if (!rootStat.isDirectory()) {
+        return { entries: 1, bytes: rootStat.isFile() ? rootStat.size : 0 };
+    }
+
     const walk = current => {
         for (const name of fs.readdirSync(current)) {
             const full = path.join(current, name);
