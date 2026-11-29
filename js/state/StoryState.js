@@ -263,6 +263,68 @@ export class StoryState {
         return changed;
     }
 
+    // --- GALLERY & MEDIA STATE ---
+
+    _getGalleryData(turnIndex) {
+        const turn = this.history[turnIndex];
+        if (!turn || turn.role !== 'gallery' || !turn.galleryData) return null;
+        return turn;
+    }
+
+    updateGalleryStatus(turnIndex, status, statusText) {
+        const turn = this._getGalleryData(turnIndex);
+        if (!turn) return;
+        turn.galleryData.status = status;
+        if (statusText !== undefined) turn.galleryData.statusText = statusText;
+        this.emitChange();
+    }
+
+    appendGalleryImage(turnIndex, imageObj) {
+        const turn = this._getGalleryData(turnIndex);
+        if (!turn) return -1;
+        const img = {
+            id: 'img_' + Math.random().toString(36).substr(2, 9),
+            dataUrl: imageObj?.dataUrl || '',
+            model: imageObj?.model || ''
+        };
+        turn.galleryData.images.push(img);
+        this.emitChange();
+        return turn.galleryData.images.length - 1;
+    }
+
+    setGalleryActiveIndex(turnIndex, imageIndex) {
+        const turn = this._getGalleryData(turnIndex);
+        if (!turn) return;
+        const images = turn.galleryData.images;
+        if (!images || images.length === 0) return;
+        // Wrap-around cycle like the old prev/next buttons
+        let idx = imageIndex % images.length;
+        if (idx < 0) idx += images.length;
+        turn.galleryData.activeImageIndex = idx;
+        this.emitChange();
+    }
+
+    setGalleryPrompt(turnIndex, promptText) {
+        const turn = this._getGalleryData(turnIndex);
+        if (!turn) return;
+        turn.galleryData.imagePrompt = promptText;
+        this.emitChange();
+    }
+
+    resetGallery(turnIndex, { skipPrompt = false } = {}) {
+        const turn = this._getGalleryData(turnIndex);
+        if (!turn) return;
+        const data = turn.galleryData;
+        data.status = (data.imagePrompt || skipPrompt) ? 'generating' : 'prompting';
+        data.statusText = data.imagePrompt
+            ? 'Regenerating images (elapsed: 0s)...'
+            : (skipPrompt ? 'Generating images (elapsed: 0s)...' : 'Regenerating prompt (elapsed: 0s)...');
+        data.startTime = Date.now();
+        data.images = [];
+        data.activeImageIndex = 0;
+        this.emitChange();
+    }
+
     getEditLogAsJsonl() {
         return this.editLog.map(entry => JSON.stringify({ slop: entry.old, human: entry.new })).join('\n');
     }

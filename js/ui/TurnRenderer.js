@@ -249,9 +249,7 @@ export class TurnRenderer {
                     const btnPrev = document.createElement('button');
                     btnPrev.innerHTML = '◀';
                     btnPrev.onclick = () => {
-                        msg.galleryData.activeImageIndex = (msg.galleryData.activeImageIndex - 1 + msg.galleryData.images.length) % msg.galleryData.images.length;
-                        this.renderAll();
-                        this.app.autoSave();
+                        this.app.state.setGalleryActiveIndex(index, msg.galleryData.activeImageIndex - 1);
                     };
 
                     const lblCount = document.createElement('span');
@@ -264,9 +262,7 @@ export class TurnRenderer {
                     const btnNext = document.createElement('button');
                     btnNext.innerHTML = '▶';
                     btnNext.onclick = () => {
-                        msg.galleryData.activeImageIndex = (msg.galleryData.activeImageIndex + 1) % msg.galleryData.images.length;
-                        this.renderAll();
-                        this.app.autoSave();
+                        this.app.state.setGalleryActiveIndex(index, msg.galleryData.activeImageIndex + 1);
                     };
 
                     navRow.appendChild(btnPrev);

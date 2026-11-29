@@ -216,15 +216,10 @@ export class ImageGenManager {
         const msg = this.app.state.history[msgIndex];
         if (!msg || msg.role !== 'gallery') return;
         
-        msg.galleryData.status = msg.galleryData.imagePrompt ? 'generating' : 'prompting';
-        msg.galleryData.statusText = msg.galleryData.imagePrompt ? 'Regenerating images (elapsed: 0s)...' : 'Regenerating prompt (elapsed: 0s)...';
-        msg.galleryData.startTime = Date.now();
-        msg.galleryData.images = [];
-        msg.galleryData.activeImageIndex = 0;
+        this.app.state.resetGallery(msgIndex);
 
         const abortController = new AbortController();
         this.abortControllers.set(msgIndex, abortController);
-        this.app.renderAll();
         this._runGeneration(msgIndex, abortController.signal, !!msg.galleryData.imagePrompt);
     }
 
@@ -240,9 +235,7 @@ export class ImageGenManager {
         }
         const msg = this.app.state.history[msgIndex];
         if (msg && msg.role === 'gallery') {
-            msg.galleryData.status = msg.galleryData.images.length > 0 ? 'done' : 'error';
-            msg.galleryData.statusText = 'Aborted by user.';
-            this.app.renderAll();
+            this.app.state.updateGalleryStatus(msgIndex, msg.galleryData.images.length > 0 ? 'done' : 'error', 'Aborted by user.');
         }
     }
 
@@ -298,12 +291,12 @@ export class ImageGenManager {
                         .trim();
                 }
 
-                data.imagePrompt = extractedPrompt + (data.style ? `\nStyle: ${data.style}` : '');
+                this.app.state.setGalleryPrompt(msgIndex, extractedPrompt + (data.style ? `\nStyle: ${data.style}` : ''));
             }
 
             if (signal.aborted) throw new Error('Aborted');
 
-            data.status = 'generating';
+            this.app.state.updateGalleryStatus(msgIndex, 'generating');
             const primaryModel = settings.imgModelOverrides[0] || settings.imgModelList.split(/\r?\n/)[0] || 'dall-e-3';
             const promises = [];
 
@@ -317,11 +310,7 @@ export class ImageGenManager {
                 const p = ImageClient.generateImage(tempPrompt, model, signal)
                     .then(async (url) => {
                         const optimized = await ImageOptimizer.optimize(url, settings.imgMaxDimension, settings.imgQuality);
-                        data.images.push({
-                            id: 'img_' + Math.random().toString(36).substr(2, 9),
-                            dataUrl: optimized,
-                            model: model
-                        });
+                        this.app.state.appendGalleryImage(msgIndex, { dataUrl: optimized, model });
                         data._completed++;
                         if (this.app.avatarManager) this.app.avatarManager.updateAvatarDisplay();
                         updateUI();
@@ -332,12 +321,14 @@ export class ImageGenManager {
             }
 
             await Promise.allSettled(promises);
-            data.status = data.images.length > 0 ? 'done' : 'error';
-            data.statusText = data.images.length > 0 ? '' : 'All requests failed.';
+            this.app.state.updateGalleryStatus(
+                msgIndex,
+                data.images.length > 0 ? 'done' : 'error',
+                data.images.length > 0 ? '' : 'All requests failed.'
+            );
             
         } catch (err) {
-            data.status = 'error';
-            data.statusText = err.message;
+            this.app.state.updateGalleryStatus(msgIndex, 'error', err.message);
         } finally {
             this.abortControllers.delete(msgIndex);
             if (this.timers.has(msgIndex)) {
