@@ -11,6 +11,8 @@ export class TurnRenderer {
     renderAll() {
         const oldScrollHeight = this.container.scrollHeight;
         const oldScrollTop = this.container.scrollTop;
+        const wasAtBottom = (oldScrollHeight - oldScrollTop - this.container.clientHeight) <= 50;
+        const anchor = wasAtBottom ? null : this.captureTopAnchor();
 
         this.container.innerHTML = '';
         this.container.className = `${settings.displayMode}-mode`;
@@ -46,11 +48,12 @@ export class TurnRenderer {
             this.appendTurnToDOM(turn.role, idx);
         });
 
-        if (startIndex > 0 && this.app.historyOffset > 0 && oldScrollHeight > 0) {
-            const newScrollHeight = this.container.scrollHeight;
-            this.container.scrollTop = oldScrollTop + (newScrollHeight - oldScrollHeight);
-        } else if (!this.app.isUserScrolledUp) {
+        if (wasAtBottom) {
             this.scrollToBottom();
+        } else if (anchor && !this.restoreTopAnchor(anchor)) {
+            // Anchor turn disappeared (e.g. the visible window moved): fall back
+            // to bottom-relative anchoring so the view still doesn't jump.
+            this.container.scrollTop = Math.max(0, oldScrollTop + (this.container.scrollHeight - oldScrollHeight));
         }
 
         if (lastAsstIndex !== -1) {
@@ -61,6 +64,30 @@ export class TurnRenderer {
         }
 
         this.app.summaryManager.updateSummaryMeter();
+    }
+
+    /**
+     * Remember the turn at the top of the viewport and its offset from the
+     * container's top, so a full re-render can put it back in the same place.
+     * Needed because a re-render rebuilds the whole DOM and state changes
+     * (hiding a message, toggling markdown, edits) can shrink or grow content
+     * above the viewport.
+     */
+    captureTopAnchor() {
+        const top = this.container.getBoundingClientRect().top;
+        for (const el of this.container.querySelectorAll('.turn')) {
+            const rect = el.getBoundingClientRect();
+            if (rect.bottom > top) return { id: el.id, offset: rect.top - top };
+        }
+        return null;
+    }
+
+    restoreTopAnchor(anchor) {
+        const el = document.getElementById(anchor.id);
+        if (!el) return false;
+        const moved = (el.getBoundingClientRect().top - this.container.getBoundingClientRect().top) - anchor.offset;
+        if (moved) this.container.scrollTop += moved;
+        return true;
     }
 
     appendTurnToDOM(role, index) {
