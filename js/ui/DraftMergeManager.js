@@ -455,20 +455,12 @@ export class DraftMergeManager {
         const finalContent = document.getElementById('dm-output-text').value.trim();
         if (!finalContent) return alert("Output is empty.");
         
-        const msg = this.app.state.history[this.targetMessageIndex];
-        
-        msg.drafts.push({
+        const newDraftIndex = this.app.state.addDraft(this.targetMessageIndex, {
             model: 'Merged Draft',
-            content: finalContent,
-            reasoning: '',
-            status: 'done',
-            duration: 0,
-            markdownOverride: null,
-            usage: null,
-            isStale: false
+            content: finalContent
         });
         
-        this.app.state.setActiveDraft(this.targetMessageIndex, msg.drafts.length - 1);
+        this.app.state.setActiveDraft(this.targetMessageIndex, newDraftIndex);
         
         this.close();
     }

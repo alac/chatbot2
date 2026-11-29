@@ -185,21 +185,14 @@ export class FlagCollectorManager {
 
         const fullText = outputChunks.join('\n\n');
 
-        const msg = this.app.state.history[this.targetMessageIndex];
-        
-        msg.drafts.push({
+        const newDraftIndex = this.app.state.addDraft(this.targetMessageIndex, {
             model: 'Flag Collector',
             content: fullText,
-            reasoning: 'Collected and deduplicated from parallel drafts.',
-            status: 'done',
-            duration: 0,
-            markdownOverride: null,
-            usage: null,
-            isStale: false
+            reasoning: 'Collected and deduplicated from parallel drafts.'
         });
 
         // Set the active draft to this new one
-        this.app.state.setActiveDraft(this.targetMessageIndex, msg.drafts.length - 1);
+        this.app.state.setActiveDraft(this.targetMessageIndex, newDraftIndex);
         
         this.close();
     }

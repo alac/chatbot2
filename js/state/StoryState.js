@@ -68,6 +68,82 @@ export class StoryState {
         this.emitChange();
     }
 
+    // --- TURN & DRAFT FACTORY (canonical object shapes) ---
+
+    createDraft(model = '', content = '', reasoning = '', overrides = {}) {
+        return {
+            model,
+            content,
+            reasoning,
+            status: 'done',
+            duration: 0,
+            markdownOverride: null,
+            usage: null,
+            isStale: false,
+            ...overrides
+        };
+    }
+
+    createTurn(role, { content = '', reasoning = '', model = '', duration = 0, meta = {}, markers = [], isHidden = false, wasSummarized = false } = {}) {
+        return {
+            role,
+            isHidden,
+            isBatch: false,
+            activeDraftIndex: 0,
+            wasSummarized,
+            extractedChoices: null,
+            meta,
+            markers,
+            drafts: [this.createDraft(model, content, reasoning, { duration })]
+        };
+    }
+
+    // --- CORE DRAFT LIFECYCLE ---
+
+    addDraft(turnIndex, draftData) {
+        const turn = this.history[turnIndex];
+        if (!turn || !turn.drafts) return -1;
+        const draft = this.createDraft();
+        Object.assign(draft, draftData);
+        turn.drafts.push(draft);
+        turn.isBatch = true;
+        this.emitChange();
+        return turn.drafts.length - 1;
+    }
+
+    updateDraftContent(turnIndex, draftIndex, newContent) {
+        const turn = this.history[turnIndex];
+        if (!turn || !turn.drafts[draftIndex]) return;
+        turn.drafts[draftIndex].content = newContent;
+        this.emitChange();
+    }
+
+    setTurnHidden(turnIndex, isHidden) {
+        const turn = this.history[turnIndex];
+        if (!turn) return;
+        turn.isHidden = !!isHidden;
+        this.emitChange();
+    }
+
+    setDraftMarkdownOverride(turnIndex, draftIndex, overrideBool) {
+        const turn = this.history[turnIndex];
+        if (!turn || !turn.drafts[draftIndex]) return;
+        turn.drafts[draftIndex].markdownOverride = (overrideBool === null) ? null : !!overrideBool;
+        this.emitChange();
+    }
+
+    updateAggregationInput(index, newDisplayInput) {
+        const msg = this.history[index];
+        if (!msg || msg.role !== 'aggregation') return;
+        const oldInstructions = msg.meta.displayInput;
+        msg.meta.displayInput = newDisplayInput;
+        if (oldInstructions && msg.drafts[0]?.content) {
+            msg.drafts[0].content = msg.drafts[0].content.replaceAll(oldInstructions, newDisplayInput);
+        }
+        this.redoStack = [];
+        this.emitChange();
+    }
+
     getEditLogAsJsonl() {
         return this.editLog.map(entry => JSON.stringify({ slop: entry.old, human: entry.new })).join('\n');
     }

@@ -128,14 +128,7 @@ export class TurnRenderer {
             btnHide.title = msg.isHidden ? "Unhide from context" : "Hide from context";
             btnHide.addEventListener('click', (e) => {
                 e.stopPropagation();
-                msg.isHidden = !msg.isHidden;
-                btnHide.textContent = msg.isHidden ? '🙈' : '👁️';
-                btnHide.title = msg.isHidden ? "Unhide from context" : "Hide from context";
-                if (msg.isHidden) wrapper.classList.add('hidden-msg');
-                else wrapper.classList.remove('hidden-msg');
-                this.app.state.buildPromptPayload();
-                this.app.summaryManager.updateSummaryMeter();
-                this.app.autoSave();
+                this.app.state.setTurnHidden(index, !msg.isHidden);
             });
             iconsDiv.appendChild(btnHide);
 
@@ -196,11 +189,7 @@ export class TurnRenderer {
             btnHide.title = "Toggle Preview";
             btnHide.addEventListener('click', (e) => {
                 e.stopPropagation();
-                msg.isHidden = !msg.isHidden;
-                btnHide.textContent = msg.isHidden ? '🙈' : '👁️';
-                if (msg.isHidden) wrapper.classList.add('hidden-msg');
-                else wrapper.classList.remove('hidden-msg');
-                this.app.autoSave();
+                this.app.state.setTurnHidden(index, !msg.isHidden);
             });
             iconsDiv.appendChild(btnHide);
 
@@ -478,14 +467,7 @@ export class TurnRenderer {
                 btnHide.title = msg.isHidden ? "Unhide from context" : "Hide from context";
                 btnHide.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    msg.isHidden = !msg.isHidden;
-                    btnHide.textContent = msg.isHidden ? '🙈' : '👁️';
-                    btnHide.title = msg.isHidden ? "Unhide from context" : "Hide from context";
-                    if (msg.isHidden) wrapper.classList.add('hidden-msg');
-                    else wrapper.classList.remove('hidden-msg');
-                    this.app.state.buildPromptPayload();
-                    this.app.summaryManager.updateSummaryMeter();
-                    this.app.autoSave();
+                    this.app.state.setTurnHidden(index, !msg.isHidden);
                 });
                 iconsDiv.appendChild(btnHide);
 
@@ -497,11 +479,10 @@ export class TurnRenderer {
                 if (TextRenderer.shouldUseMarkdown(content || '', activeDraft.markdownOverride)) btnMd.classList.add('active');
                 btnMd.addEventListener('click', (e) => {
                     e.stopPropagation();
-                    const currentDraft = this.app.state.history[index].drafts[this.app.state.history[index].activeDraftIndex];
+                    const currentTurn = this.app.state.history[index];
+                    const currentDraft = currentTurn.drafts[currentTurn.activeDraftIndex];
                     const currentlyOn = TextRenderer.shouldUseMarkdown(currentDraft.content, currentDraft.markdownOverride);
-                    currentDraft.markdownOverride = !currentlyOn;
-                    this.renderAll();
-                    this.app.autoSave();
+                    this.app.state.setDraftMarkdownOverride(index, currentTurn.activeDraftIndex, !currentlyOn);
                 });
                 iconsDiv.appendChild(btnMd);
 

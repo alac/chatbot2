@@ -179,16 +179,7 @@ export class UIManager {
                     document.getElementById('edit-modal').classList.add('hidden');
                     return;
                 }
-                const oldInstructions = msg.meta.displayInput;
-                msg.meta.displayInput = newContent;
-                if (oldInstructions && msg.drafts[0]?.content) {
-                    msg.drafts[0].content = msg.drafts[0].content.replaceAll(oldInstructions, newContent);
-                }
-                this.state.redoStack = [];
-
-                // Manual rerender/save since we're not using a storyState helper
-                this.renderAll();
-                this.autoSave();
+                this.state.updateAggregationInput(idx, newContent);
             } else {
                 const currentContent = this.state.getContent(idx);
                 if (newContent === currentContent) {
