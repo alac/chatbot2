@@ -215,6 +215,54 @@ export class StoryState {
         return true;
     }
 
+    // --- HISTORY SPLICING & SANDBOX SYNC (DIRECTOR MODE) ---
+
+    spliceTurns(afterIndex, turnsArray) {
+        if (!Array.isArray(turnsArray) || turnsArray.length === 0) return 0;
+        const insertAt = Math.max(0, Math.min(afterIndex + 1, this.history.length));
+        this.history.splice(insertAt, 0, ...turnsArray);
+        this.flushRedoToTrash();
+        this.trimOldDrafts();
+        this.emitChange();
+        return turnsArray.length;
+    }
+
+    prependTurns(turnsArray) {
+        if (!Array.isArray(turnsArray) || turnsArray.length === 0) return 0;
+        this.history.unshift(...turnsArray);
+        this.emitChange();
+        return turnsArray.length;
+    }
+
+    commitSandboxChanges(targetIndex, modifications, newTurnsToSplice) {
+        let changed = 0;
+
+        // 1. Apply edits to existing turns
+        (modifications || []).forEach(mod => {
+            if (mod.turn && mod.turn._originIndex !== undefined) {
+                this.recordEdit(mod.turn._originalContentSnapshot, mod.newText, 'director_mode');
+                this.editTurn(mod.turn._originIndex, mod.newText);
+                changed++;
+            }
+        });
+
+        // 2. Splice in the new turns (sandbox-internal underscore fields stripped)
+        const turnsToSplice = (newTurnsToSplice || []).map(t => {
+            const clean = structuredClone(t);
+            delete clean._originIndex;
+            delete clean._isTargetTurn;
+            delete clean._originalContentSnapshot;
+            return clean;
+        });
+        if (turnsToSplice.length > 0) {
+            this.spliceTurns(targetIndex, turnsToSplice);
+            changed += turnsToSplice.length;
+        }
+
+        if (changed > 0) this.emitChange();
+        return changed;
+    }
+
     getEditLogAsJsonl() {
         return this.editLog.map(entry => JSON.stringify({ slop: entry.old, human: entry.new })).join('\n');
     }

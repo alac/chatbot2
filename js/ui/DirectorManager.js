@@ -111,7 +111,7 @@ export class DirectorManager {
                             }
                         });
                         
-                        this.app.state.history.unshift(...sliceToPrepend);
+                        this.app.state.prependTurns(sliceToPrepend);
                         this.currentSessionPrior = this.targetIndex - desiredStartIdx;
                         this.startIdx = desiredStartIdx;
                         this.originalSpanLength = this.targetIndex - this.startIdx + 1;
@@ -425,31 +425,14 @@ export class DirectorManager {
     commit() {
         if (!this.isActive) return;
 
-        // Apply edits to existing turns in main state
-        this._pendingModifications.forEach(mod => {
-            const turn = mod.turn;
-            if (turn._originIndex !== undefined) {
-                this.mainStoryState.recordEdit(turn._originalContentSnapshot, mod.newText, 'director_mode');
-                this.mainStoryState.editTurn(turn._originIndex, mod.newText);
-            }
-        });
-
-        // Splice ONLY the user-specified count of new turns into the main history
+        // Apply edits + splice new turns into the main history via the state API
         const countInput = document.getElementById('dir-review-turn-count');
         const takeCount = Math.min(this._pendingNewTurns.length, Math.max(0, parseInt(countInput.value) || 0));
+        const newTurnsToSplice = takeCount > 0 ? this._pendingNewTurns.slice(0, takeCount) : [];
 
-        if (takeCount > 0) {
-            const selectedNewTurns = structuredClone(this._pendingNewTurns.slice(0, takeCount));
-            selectedNewTurns.forEach(t => {
-                delete t._originIndex;
-                delete t._isTargetTurn;
-                delete t._originalContentSnapshot;
-            });
-            this.mainStoryState.history.splice(this.targetIndex + 1, 0, ...selectedNewTurns);
-        }
+        this.mainStoryState.commitSandboxChanges(this.targetIndex, this._pendingModifications, newTurnsToSplice);
 
         this.teardown();
-        this.app.autoSave();
     }
 
     discard() {
