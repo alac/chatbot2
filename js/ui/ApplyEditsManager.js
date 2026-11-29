@@ -461,25 +461,7 @@ export class ApplyEditsManager {
                 this.app.state.editTurn(edit.targetMessageIdx, updatedContent);
 
                 // 2. Strip used <flag> (or <fix>) tags out of recent context
-                const flagSearchRange = Math.max(0, this.app.state.history.length - 8);
-                for (let i = this.app.state.history.length - 1; i >= flagSearchRange; i--) {
-                    const msg = this.app.state.history[i];
-                    if (msg.role === 'assistant') {
-                        msg.drafts.forEach(d => {
-                            if (d.content) {
-                                // Match <flag> ... </flag> or <fix> ... </fix>
-                                const flagRegex = /<(flag|fix)>\s*<sentence>([\s\S]*?)<\/sentence>[\s\S]*?<\/\1>/gi;
-                                d.content = d.content.replace(flagRegex, (match, tagName, sentenceContent) => {
-                                    // Strip if it matches the explicit <sentence> OR falls back to matching <old>
-                                    if (sentenceContent.trim() === edit.sentenceText) {
-                                        return ''; // Erase the flag block
-                                    }
-                                    return match; // Keep it
-                                });
-                            }
-                        });
-                    }
-                }
+                this.app.state.cleanupRecentTags(edit.sentenceText);
 
                 // 3. Increment Win Rate for this model
                 if (!settings.applyEditStats[edit.modelId]) settings.applyEditStats[edit.modelId] = { proposed: 0, applied: 0 };
@@ -524,8 +506,8 @@ export class ApplyEditsManager {
         const msgIdx = this.app.state.history.length - 1;
         const msg = this.app.state.history[msgIdx];
         if (msg && msg.drafts[edit.sourceDraftIndex]) {
+            this.app.state.replaceDraftRawText(msgIdx, edit.sourceDraftIndex, edit.rawMatch, newRawMatch);
             const draft = msg.drafts[edit.sourceDraftIndex];
-            draft.content = draft.content.replace(edit.rawMatch, newRawMatch);
             
             if (msg.activeDraftIndex === edit.sourceDraftIndex) {
                 const contentNode = document.getElementById(`content-${msgIdx}`);

@@ -179,6 +179,42 @@ export class StoryState {
         this.emitChange();
     }
 
+    // --- POST-PROCESSING & TEXT SANITIZATION ---
+
+    cleanupRecentTags(targetText, lookbackCount = 8) {
+        const searchRange = Math.max(0, this.history.length - lookbackCount);
+        let stripped = 0;
+        for (let i = this.history.length - 1; i >= searchRange; i--) {
+            const msg = this.history[i];
+            if (msg.role !== 'assistant' || !msg.drafts) continue;
+            msg.drafts.forEach(d => {
+                if (!d.content) return;
+                // Match <flag> ... </flag> or <fix> ... </fix>
+                const tagRegex = /<(flag|fix)>\s*<sentence>([\s\S]*?)<\/sentence>[\s\S]*?<\/\1>/gi;
+                d.content = d.content.replace(tagRegex, (match, tagName, sentenceContent) => {
+                    // Strip if it matches the explicit <sentence>
+                    if (sentenceContent.trim() === targetText) {
+                        stripped++;
+                        return ''; // Erase the flag block
+                    }
+                    return match; // Keep it
+                });
+            });
+        }
+        if (stripped > 0) this.emitChange();
+        return stripped;
+    }
+
+    replaceDraftRawText(turnIndex, draftIndex, oldSubstring, newSubstring) {
+        const turn = this.history[turnIndex];
+        if (!turn || !turn.drafts[draftIndex]) return false;
+        const draft = turn.drafts[draftIndex];
+        if (!draft.content.includes(oldSubstring)) return false;
+        draft.content = draft.content.replace(oldSubstring, newSubstring);
+        this.emitChange();
+        return true;
+    }
+
     getEditLogAsJsonl() {
         return this.editLog.map(entry => JSON.stringify({ slop: entry.old, human: entry.new })).join('\n');
     }
