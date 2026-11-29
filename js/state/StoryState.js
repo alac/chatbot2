@@ -325,6 +325,27 @@ export class StoryState {
         this.emitChange();
     }
 
+    // --- TRANSIENT CONTEXT DETACH (retry / additional-draft flows) ---
+    // No emit on purpose: these are transient truncations used only for
+    // prompt-payload math. The caller reattaches before any real mutation
+    // (which emits via its own state method) or renders.
+
+    detachTurnsAt(turnIndex) {
+        if (turnIndex < 0 || turnIndex >= this.history.length) return null;
+        const tail = this.history.splice(turnIndex + 1);
+        const target = this.history.pop();
+        return { target, tail };
+    }
+
+    reattachTurnsAt(detached) {
+        if (!detached || !detached.target) return false;
+        this.history.push(detached.target);
+        if (detached.tail && detached.tail.length > 0) {
+            this.history.push(...detached.tail);
+        }
+        return true;
+    }
+
     getEditLogAsJsonl() {
         return this.editLog.map(entry => JSON.stringify({ slop: entry.old, human: entry.new })).join('\n');
     }

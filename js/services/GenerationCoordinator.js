@@ -238,8 +238,7 @@ export class GenerationCoordinator {
         document.getElementById('btn-abort').classList.remove('hidden');
         this.app.requestTracker.startTask();
 
-        const popped = this.app.state.history.splice(msgIndex + 1);
-        const targetMsg = this.app.state.history.pop();
+        const detached = this.app.state.detachTurnsAt(msgIndex);
 
         let dynamicStyleTag = '';
         if (settings.dynamicStyleEnabled && this.app.dynamicStyleManager) {
@@ -254,8 +253,7 @@ export class GenerationCoordinator {
                 this._isPreparing = false;
             }
             if (this._abortedPreparing) {
-                this.app.state.history.push(targetMsg);
-                this.app.state.history.push(...popped);
+                this.app.state.reattachTurnsAt(detached);
                 document.getElementById('btn-abort').classList.add('hidden');
                 document.getElementById('btn-send').classList.remove('hidden');
                 document.getElementById('btn-retry').classList.remove('hidden');
@@ -266,8 +264,7 @@ export class GenerationCoordinator {
         
         const payloadObj = this.app.state.buildPromptPayload(false, "", dynamicStyleTag);
         
-        this.app.state.history.push(targetMsg);
-        this.app.state.history.push(...popped);
+        this.app.state.reattachTurnsAt(detached);
 
         const count = modelList.length;
         const originalModel = settings.model;
@@ -277,6 +274,7 @@ export class GenerationCoordinator {
         this.app.activeBatch = new ParallelGenerationBatch(payloadObj.messages, count, overrides);
         settings.model = originalModel;
 
+        const targetMsg = detached.target;
         const draftOffset = targetMsg.drafts.length;
         targetMsg.isBatch = true;
         this.app.state.appendBatchDrafts(msgIndex, count);
