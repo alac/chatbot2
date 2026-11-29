@@ -2,13 +2,82 @@
 import { settings } from '../state/AppSettings.js';
 
 export class TextRenderer {
-    static shouldUseMarkdown(content, draftOverride) {
-        if (draftOverride !== undefined && draftOverride !== null) return draftOverride;
-        return !/<(?:edit|old|new|reasoning)[>\s]/i.test(content) && settings.renderMarkdown;
+    static TAG_NAME_RE() {
+        return /<\/?([a-zA-Z][\w:-]*)[^>]*?>/g;
     }
 
-    static setNodeContent(node, content, draft, isWithinHighlightRange = false) {
-        const useMarkdown = TextRenderer.shouldUseMarkdown(content, draft?.markdownOverride);
+    /** Tag vocabulary present in a message's raw content, e.g. <action>, </thought>. */
+    static collectTagNames(content) {
+        const names = new Set();
+        const re = TextRenderer.TAG_NAME_RE();
+        for (const m of (content || '').matchAll(re)) {
+            names.add(m[1].toLowerCase());
+        }
+        return names;
+    }
+
+    /**
+     * Tag vocabulary established by the nearest preceding user turn (ignoring
+     * visibility and aggregation remapping — those shift over time and would
+     * make the decision unstable across re-renders).
+     */
+    static priorUserTagSet(history, index) {
+        if (!Array.isArray(history)) return new Set();
+        for (let i = index - 1; i >= 0; i--) {
+            const t = history[i];
+            if (!t || t.role !== 'user') continue;
+            const d = t.drafts?.[t.activeDraftIndex ?? 0];
+            return TextRenderer.collectTagNames(d?.content || '');
+        }
+        return new Set();
+    }
+
+    /**
+     * Full render decision. Provenance-based: if this message echoes XML tags
+     * that the nearest preceding user message introduced, those tags render as
+     * real (sanitized) inline HTML while everything else stays markdown.
+     * ctx = { history, index } | null — callers without turn context (Trash)
+     * get the plain settings-renderMarkdown fallback.
+     */
+    static resolveRenderMode(content, draftOverride, ctx = null) {
+        const mode = { useMarkdown: false, inlineTags: new Set() };
+
+        // 1. Manual Ⓜ️ override always wins
+        if (draftOverride !== undefined && draftOverride !== null) {
+            mode.useMarkdown = !!draftOverride;
+            return mode;
+        }
+
+        // 2. Provenance check: echo of prior user-message XML
+        if (ctx && settings.renderMarkdown) {
+            const prior = TextRenderer.priorUserTagSet(ctx.history, ctx.index);
+            if (prior.size) {
+                const echoed = [...TextRenderer.collectTagNames(content || '')]
+                    .filter(t => prior.has(t));
+                if (echoed.length) {
+                    mode.useMarkdown = true;
+                    mode.inlineTags = new Set(echoed);
+                    return mode;
+                }
+            }
+        }
+
+        // 3. Fallback: global setting (edit/old/new XML workflows now render
+        //    inline via the same mechanism as any other echoed tag vocabulary)
+        mode.useMarkdown = settings.renderMarkdown;
+        return mode;
+    }
+
+    static shouldUseMarkdown(content, draftOverride, ctx = null) {
+        return TextRenderer.resolveRenderMode(content, draftOverride, ctx).useMarkdown;
+    }
+
+    static setNodeContent(node, content, draft, isWithinHighlightRange = false, ctx = null) {
+        const mode = TextRenderer.resolveRenderMode(content, draft?.markdownOverride, ctx);
+        const useMarkdown = mode.useMarkdown;
+        const sanitizeCfg = mode.inlineTags.size
+            ? { ADD_TAGS: [...mode.inlineTags], ADD_ATTR: ['class', 'style'] }
+            : null;
         
         // 1. Get raw tokens via AST to maintain a 1:1 mapping with Surgical Edit
         const tokens = marked.lexer(content || '');
@@ -26,8 +95,14 @@ export class TextRenderer {
                 return `%%HTML_BLOCK_${idx}_${htmlBlocks.length - 1}%%`;
             });
 
-            // 4. Escape LLM tags like <action>, <thought> so they don't break the DOM
-            processed = processed.replace(/<(\/?)([a-zA-Z][^>]*)>/g, '&lt;$1$2&gt;');
+            // 4. Escape LLM tags like <action>, <thought> so they don't break the DOM —
+            //    except provenance-approved tags (mode.inlineTags), which stay raw
+            //    and get sanitized after parse (step 5½) so attrs like onclick die.
+            processed = processed.replace(/<(\/?)([a-zA-Z][\w:-]*)([^>]*)>/g, (m, slash, name, attrs) => {
+                return mode.inlineTags.has(name.toLowerCase())
+                    ? m
+                    : '&lt;' + slash + name + attrs + '&gt;';
+            });
 
             // 5. Markdown Rendering per block
             let blockHtml;
@@ -35,6 +110,13 @@ export class TextRenderer {
                 blockHtml = marked.parse(processed);
             } else {
                 blockHtml = processed.replace(/\n/g, '<br>');
+            }
+
+            // 5½. Sanitize when raw tags were allowed through (inlineTags path).
+            //     Escaped tags ride through as &lt;…&gt; text; echoed tags become
+            //     real sanitized elements.
+            if (window.DOMPurify && sanitizeCfg) {
+                blockHtml = window.DOMPurify.sanitize(blockHtml, sanitizeCfg);
             }
 
             // 6. Restore HTML Blocks

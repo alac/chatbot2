@@ -181,7 +181,8 @@ export class GenerationCoordinator {
                     if (contentNode) {
                         const draftObj = this.app.state.history[newIdx].drafts[actualDraftIdx];
                         const isHighlight = newIdx >= this.app.state.history.length - settings.highlightTurnCount;
-                        TextRenderer.setNodeContent(contentNode, data.content, draftObj, isHighlight);
+                        TextRenderer.setNodeContent(contentNode, data.content, draftObj, isHighlight,
+                            { history: this.app.state.history, index: newIdx });
                     }
                     
                     if (!this.app.isUserScrolledUp) this.app.turnRenderer.scrollToBottom();
@@ -331,7 +332,8 @@ export class GenerationCoordinator {
                     if (contentNode) {
                         const draftObj = this.app.state.history[msgIndex].drafts[actualDraftIdx];
                         const isHighlight = msgIndex >= this.app.state.history.length - settings.highlightTurnCount;
-                        TextRenderer.setNodeContent(contentNode, data.content, draftObj, isHighlight);
+                        TextRenderer.setNodeContent(contentNode, data.content, draftObj, isHighlight,
+                            { history: this.app.state.history, index: msgIndex });
                     }
                     if (!this.app.isUserScrolledUp) this.app.turnRenderer.scrollToBottom();
                 }

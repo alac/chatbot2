@@ -106,7 +106,8 @@ export class TurnRenderer {
             contentDiv.className = 'turn-content';
             const spanContent = document.createElement('div');
             spanContent.id = `content-${index}`;
-            TextRenderer.setNodeContent(spanContent, msg.drafts[0].content || '', msg.drafts[0], isHighlight);
+            TextRenderer.setNodeContent(spanContent, msg.drafts[0].content || '', msg.drafts[0], isHighlight,
+                { history: this.app.state.history, index });
             contentDiv.appendChild(spanContent);
             bubble.appendChild(contentDiv);
         }
@@ -472,12 +473,14 @@ export class TurnRenderer {
                 btnMd.textContent = 'Ⓜ️';
                 btnMd.className = 'md-toggle';
                 btnMd.title = "Toggle Markdown";
-                if (TextRenderer.shouldUseMarkdown(content || '', activeDraft.markdownOverride)) btnMd.classList.add('active');
+                if (TextRenderer.shouldUseMarkdown(content || '', activeDraft.markdownOverride,
+                    { history: this.app.state.history, index })) btnMd.classList.add('active');
                 btnMd.addEventListener('click', (e) => {
                     e.stopPropagation();
                     const currentTurn = this.app.state.history[index];
                     const currentDraft = currentTurn.drafts[currentTurn.activeDraftIndex];
-                    const currentlyOn = TextRenderer.shouldUseMarkdown(currentDraft.content, currentDraft.markdownOverride);
+                    const currentlyOn = TextRenderer.shouldUseMarkdown(currentDraft.content, currentDraft.markdownOverride,
+                        { history: this.app.state.history, index });
                     this.app.state.setDraftMarkdownOverride(index, currentTurn.activeDraftIndex, !currentlyOn);
                 });
                 iconsDiv.appendChild(btnMd);
@@ -629,7 +632,8 @@ export class TurnRenderer {
             const spanContent = document.createElement('div');
             spanContent.style.display = "inline";
             spanContent.id = `content-${index}`;
-            TextRenderer.setNodeContent(spanContent, content || '', activeDraft, isHighlight);
+            TextRenderer.setNodeContent(spanContent, content || '', activeDraft, isHighlight,
+                { history: this.app.state.history, index });
             contentDiv.appendChild(spanContent);
             
             if (isStreaming) {

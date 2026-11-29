@@ -198,7 +198,8 @@ export class DraftSwitcher {
 
         if (contentNode) {
             const isHighlight = msgIndex >= this.app.state.history.length - settings.highlightTurnCount;
-            TextRenderer.setNodeContent(contentNode, activeDraft.content, activeDraft, isHighlight);
+            TextRenderer.setNodeContent(contentNode, activeDraft.content, activeDraft, isHighlight,
+                { history: this.app.state.history, index: msgIndex });
         }
         if (reasonNode) reasonNode.textContent = activeDraft.reasoning;
         
@@ -215,7 +216,8 @@ export class DraftSwitcher {
         
         const btnMd = document.getElementById(`btn-md-${msgIndex}`);
         if (btnMd) {
-            if (TextRenderer.shouldUseMarkdown(activeDraft.content, activeDraft.markdownOverride)) {
+            if (TextRenderer.shouldUseMarkdown(activeDraft.content, activeDraft.markdownOverride,
+                { history: this.app.state.history, index: msgIndex })) {
                 btnMd.classList.add('active');
             } else {
                 btnMd.classList.remove('active');
