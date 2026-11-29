@@ -113,9 +113,9 @@ export class SummaryManager {
         fill.style.width = `${pct}%`;
         text.textContent = `${pct}%`;
 
-        if (pct >= 90) fill.style.background = 'rgba(239, 68, 68, 0.6)'; 
-        else if (pct >= 60) fill.style.background = 'rgba(234, 179, 8, 0.6)'; 
-        else fill.style.background = 'rgba(59, 130, 246, 0.4)'; 
+        if (pct >= 90) fill.style.background = 'var(--meter-crit, rgba(239, 68, 68, 0.6))'; 
+        else if (pct >= 60) fill.style.background = 'var(--meter-warn, rgba(234, 179, 8, 0.6))'; 
+        else fill.style.background = 'var(--meter-ok, rgba(59, 130, 246, 0.4))'; 
     }
 
     updateSummaryMeterDetails() {
